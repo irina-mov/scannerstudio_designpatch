@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SCANNER STUDIO</title>
+<style>
+  :root{
+    --ink:#1c1e1c;
+    --paper:#efefec;
+    --panel:#e7e7e2;
+    --line:#c9c9c2;
+    --lime:#c8f542;
+    --lime-ink:#2a3505;
+    --mono:'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+    --sans:'Inter', -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    font-family:var(--sans);
+    background:var(--paper);
+    color:var(--ink);
+    display:flex;
+    overflow:hidden;
+  }
+  /* ---------- panel ---------- */
+  #panel{
+    width:280px; min-width:280px;
+    height:100%;
+    overflow-y:auto;
+    background:var(--panel);
+    border-right:1px solid var(--ink);
+    padding:18px 16px 40px;
+    font-size:11px;
+    line-height:1.45;
+  }
+  #panel h1{
+    font-size:15px; font-weight:800; letter-spacing:.04em;
+    text-transform:uppercase; margin-bottom:8px;
+  }
+  #panel .hint{color:#555; margin-bottom:14px;}
+  .sep{border:none; border-top:1px solid var(--line); margin:14px 0;}
+  .row{display:flex; gap:6px; margin-bottom:6px;}
+  .row > *{flex:1;}
+  button, .btn{
+    font-family:var(--sans); font-size:11px;
+    background:var(--paper); color:var(--ink);
+    border:1px solid var(--ink);
+    padding:8px 4px; cursor:pointer;
+    text-align:center; user-select:none;
+    transition:background .1s;
+  }
+  button:hover{background:#fff;}
+  button:active{transform:translateY(1px);}
+  button.on{background:var(--ink); color:var(--paper);}
+  button:disabled{opacity:.35; cursor:default; transform:none;}
+  button.primary{background:var(--lime); border-color:var(--ink); font-weight:700;}
+  button.primary:hover{background:#d6ff55;}
+  button.primary:disabled{background:var(--line);}
+  button.preset{border-style:dashed;}
+  button.preset:hover{border-style:solid;}
+  label.slider{
+    display:flex; justify-content:space-between; align-items:baseline;
+    margin:10px 0 2px; font-size:11px;
+  }
+  label.slider .val{font-family:var(--mono); font-size:11px;}
+  input[type=range]{
+    width:100%; appearance:none; height:2px;
+    background:var(--ink); outline:none; margin:6px 0 2px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--paper); border:1.5px solid var(--ink); cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:14px; height:14px; border-radius:50%;
+    background:var(--paper); border:1.5px solid var(--ink); cursor:pointer;
+  }
+  .label{font-weight:700; margin-bottom:6px;}
+  #status{
+    font-family:var(--mono); font-size:11px;
+    background:var(--lime); color:var(--lime-ink);
+    padding:8px; margin-top:12px; display:none;
+  }
+  kbd{
+    font-family:var(--mono); font-size:10px;
+    border:1px solid var(--ink); padding:0 4px; border-radius:2px;
+  }
+  .keys{color:#555; margin-top:10px;}
+  .keys div{margin-bottom:3px;}
+  .custom-preset{position:relative; display:flex;}
+  .custom-preset button{flex:1; padding-right:20px;}
+  .custom-preset .del{
+    position:absolute; right:4px; top:50%; transform:translateY(-50%);
+    width:16px; height:16px; line-height:14px;
+    border:none; background:none; padding:0;
+    font-size:12px; color:#999; cursor:pointer; flex:none;
+  }
+  .custom-preset .del:hover{color:#c00; background:none;}
+  /* ---------- stage ---------- */
+  #stage{
+    flex:1; height:100%;
+    display:flex; align-items:center; justify-content:center;
+    padding:28px; overflow:hidden;
+    position:relative;
+  }
+  #frame{
+    position:relative;
+    background:#111;
+    padding:10px;
+    box-shadow:0 12px 40px rgba(0,0,0,.25);
+  }
+  #view{
+    display:block;
+    background:#fff;
+    touch-action:none;
+    cursor:grab;
+  }
+  #view.grabbing{cursor:grabbing;}
+  #drop{
+    position:absolute; inset:10px;
+    display:flex; align-items:center; justify-content:center;
+    text-align:center;
+    color:#888; font-size:12px; line-height:1.7;
+    pointer-events:none;
+  }
+  /* mobile */
+  @media (max-width:760px){
+    body{flex-direction:column; overflow:auto;}
+    #panel{width:100%; min-width:0; height:auto; border-right:none; border-bottom:1px solid var(--ink); order:2;}
+    #stage{order:1; padding:14px; min-height:60vh;}
+  }
+</style>
+</head>
+<body>
+
+<div id="panel">
+  <h1>Scanner Studio</h1>
+  <div class="hint">Двигай и вращай изображение на «стекле сканера» до или во время сканирования. Каждая строка фиксирует положение картинки в момент захвата.</div>
+
+  <button id="loadBtn" style="width:100%">Загрузить изображение</button>
+  <input type="file" id="fileInput" accept="image/*" hidden>
+
+  <hr class="sep">
+
+  <div style="display:flex; justify-content:space-between; align-items:baseline;">
+    <span class="label">HD разрешение</span>
+    <span class="val" id="resLabel" style="font-family:var(--mono)">1790 × 2560</span>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <button id="portraitBtn" class="on">Портрет</button>
+    <button id="landscapeBtn">Альбом</button>
+  </div>
+  <div class="row">
+    <button id="colorBtn" class="on">Цвет</button>
+    <button id="bwBtn">Ч-Б</button>
+  </div>
+
+  <hr class="sep">
+
+  <label class="slider">Масштаб <span class="val" id="scaleVal">100%</span></label>
+  <input type="range" id="scale" min="10" max="400" value="100">
+
+  <label class="slider">Поворот <span class="val" id="rotVal">0°</span></label>
+  <input type="range" id="rotation" min="-180" max="180" value="0">
+
+  <div class="row">
+    <button id="rotL">⟲ Повернуть</button>
+    <button id="rotR">Повернуть ⟳</button>
+  </div>
+  <div class="row">
+    <button id="centerBtn" style="width:100%">Центрировать</button>
+  </div>
+  <div class="hint" style="margin-top:8px">Во время скана: тяни одним пальцем, чтобы двигать. Щипок двумя пальцами — зум и поворот. На десктопе: <kbd>Shift</kbd> + горизонтальное движение — поворот.</div>
+
+  <hr class="sep">
+
+  <div class="label">Направление</div>
+  <div class="row">
+    <button id="dirTB" class="on">Сверху ↓</button>
+    <button id="dirBT">Снизу ↑</button>
+  </div>
+  <div class="row">
+    <button id="dirLR">Слева →</button>
+    <button id="dirRL">Справа ←</button>
+  </div>
+
+  <hr class="sep">
+
+  <div class="label">Пресеты</div>
+  <div class="row">
+    <button class="preset" data-preset="clean">Чистый скан</button>
+    <button class="preset" data-preset="liquid">Жидкое стекло</button>
+  </div>
+  <div class="row">
+    <button class="preset" data-preset="break">Разрыв</button>
+    <button class="preset" data-preset="vhs">VHS</button>
+  </div>
+  <div class="row">
+    <button class="preset" data-preset="longexp">Выдержка</button>
+    <button id="savePresetBtn">+ Сохранить свой</button>
+  </div>
+  <div id="customPresets"></div>
+
+  <label class="slider">Скорость <span class="val" id="speedVal">2 px/кадр</span></label>
+  <input type="range" id="speed" min="1" max="20" value="2">
+
+  <label class="slider">Толщина захвата <span class="val" id="thickVal">2 px</span></label>
+  <input type="range" id="thickness" min="1" max="40" value="2">
+
+  <label class="slider">Смаз по направлению <span class="val" id="blurVal">0 px</span></label>
+  <input type="range" id="blur" min="0" max="24" value="0">
+
+  <label class="slider">Случайный сдвиг <span class="val" id="jitterVal">0 px</span></label>
+  <input type="range" id="jitter" min="0" max="60" value="0">
+
+  <hr class="sep">
+
+  <div class="label">Автодвижение</div>
+  <div class="hint" style="margin-bottom:8px">Картинка двигается сама во время скана. Жесты работают поверх.</div>
+  <div class="row">
+    <button class="mbtn on" data-motion="none">Выкл</button>
+    <button class="mbtn" data-motion="sine">Синус</button>
+  </div>
+  <div class="row">
+    <button class="mbtn" data-motion="rotate">Вращение</button>
+    <button class="mbtn" data-motion="jitter">Дрожь</button>
+  </div>
+  <div class="row">
+    <button class="mbtn" data-motion="zoom">Наплыв</button>
+    <button class="mbtn" data-motion="pulse">Импульсы</button>
+  </div>
+  <div class="row">
+    <button class="mbtn" data-motion="chase">Побег</button>
+    <button class="mbtn" data-motion="toward">Навстречу</button>
+  </div>
+
+  <label class="slider"><span id="ampLabel">Амплитуда</span> <span class="val" id="ampVal">80 px</span></label>
+  <input type="range" id="amp" min="0" max="300" value="80">
+
+  <label class="slider">Частота <span class="val" id="freqVal">6</span></label>
+  <input type="range" id="freq" min="1" max="20" value="6">
+
+  <hr class="sep">
+
+  <button id="startBtn" class="primary" style="width:100%; padding:10px" disabled>Начать сканирование</button>
+  <div class="row" style="margin-top:6px">
+    <button id="pauseBtn" disabled>Пауза</button>
+    <button id="clearBtn" disabled>Сброс</button>
+  </div>
+  <div class="row">
+    <button id="pngBtn" disabled>Экспорт PNG</button>
+    <button id="jpgBtn" disabled>Экспорт JPEG</button>
+  </div>
+  <div class="hint" style="margin-top:8px">На iPhone/iPad после экспорта используй меню «Поделиться» → «Сохранить изображение». PNG хранит максимум качества, JPEG весит меньше.</div>
+
+  <div id="status"></div>
+
+  <div class="keys">
+    <div><kbd>← ↑ → ↓</kbd> точное перемещение (+<kbd>Shift</kbd> ×10)</div>
+    <div><kbd>Space</kbd> старт / пауза</div>
+    <div><kbd>R</kbd> перезапуск скана</div>
+  </div>
+</div>
+
+<div id="stage">
+  <div id="frame">
+    <canvas id="view"></canvas>
+    <div id="drop">Загрузи изображение,<br>чтобы положить его на стекло сканера</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- state ----------
+  const S = {
+    img: null,
+    x: 0, y: 0,
+    scale: 1,
+    rot: 0,
+    W: 1790, H: 2560,
+    portrait: true,
+    bw: false,
+    dir: 'tb',
+    speed: 2,
+    thick: 2,
+    blur: 0,
+    jitter: 0,
+    motion: 'none',
+    mAmp: 80,
+    mFreq: 6,
+    scanning: false,
+    paused: false,
+    pos: 0,
+    done: false,
+    _jx: 0, _jy: 0, _jtx: 0, _jty: 0, _jtick: 0,
+  };
+
+  // ---------- canvases ----------
+  const view = document.getElementById('view');
+  const vctx = view.getContext('2d');
+  const live = document.createElement('canvas');
+  const lctx = live.getContext('2d');
+  const out  = document.createElement('canvas');
+  const octx = out.getContext('2d');
+  const strip = document.createElement('canvas');
+  const sctx = strip.getContext('2d');
+
+  function setSize(){
+    [view, live, out].forEach(c => { c.width = S.W; c.height = S.H; });
+    octx.fillStyle = '#fff'; octx.fillRect(0,0,S.W,S.H);
+    fitView();
+    document.getElementById('resLabel').textContent = S.W + ' × ' + S.H;
+  }
+
+  function fitView(){
+    const stage = document.getElementById('stage');
+    const pad = 76;
+    const maxW = stage.clientWidth - pad, maxH = stage.clientHeight - pad;
+    const k = Math.min(maxW / S.W, maxH / S.H);
+    view.style.width  = Math.max(120, S.W * k) + 'px';
+    view.style.height = Math.max(120, S.H * k) + 'px';
+  }
+  window.addEventListener('resize', fitView);
+
+  // ---------- image ----------
+  const fileInput = document.getElementById('fileInput');
+  document.getElementById('loadBtn').onclick = () => fileInput.click();
+  fileInput.onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      S.img = img;
+      autoFit();
+      resetScan(true);
+      document.getElementById('drop').style.display = 'none';
+      document.getElementById('startBtn').disabled = false;
+      document.getElementById('clearBtn').disabled = false;
+      setStatus('Изображение на стекле. Настрой положение и жми «Начать сканирование».');
+    };
+    img.src = URL.createObjectURL(f);
+    fileInput.value = '';
+  };
+
+  function autoFit(){
+    const k = Math.max(S.W / S.img.width, S.H / S.img.height);
+    S.scale = k; S.rot = 0; S.x = 0; S.y = 0;
+    syncSliders();
+  }
+
+  // ---------- auto-motion ----------
+  function scanAxisSign(){
+    // единичный вектор движения линии
+    if (S.dir === 'tb') return [0, 1];
+    if (S.dir === 'bt') return [0, -1];
+    if (S.dir === 'lr') return [1, 0];
+    return [-1, 0];
+  }
+
+  function motionOffsets(){
+    const E = extent(), t = S.pos, prog = E ? t / E : 0;
+    const A = S.mAmp, F = S.mFreq;
+    let mx = 0, my = 0, mr = 0, ms = 1;
+    switch (S.motion){
+      case 'sine': {
+        const o = A * Math.sin(prog * F * 2 * Math.PI);
+        if (vertical()) mx = o; else my = o;
+        break;
+      }
+      case 'rotate':
+        mr = prog * (A * 1.2); // амплитуда → суммарный угол за скан
+        break;
+      case 'jitter':
+        mx = S._jx; my = S._jy;
+        break;
+      case 'zoom':
+        ms = 1 + prog * (A / 100);
+        break;
+      case 'chase': case 'toward': {
+        const d = scanAxisSign();
+        const sgn = (S.motion === 'chase') ? 1 : -1;
+        const o = sgn * t * (A / 100) * 0.5;
+        mx = d[0] * o; my = d[1] * o;
+        break;
+      }
+      case 'pulse': {
+        const n = Math.max(1, Math.round(F));
+        const P = E / n;
+        const on = (t % P) < P * 0.18;
+        const o = on ? A : 0;
+        if (vertical()) mx = o; else my = o;
+        break;
+      }
+    }
+    return {mx, my, mr, ms};
+  }
+
+  function updateJitterMotion(){
+    if (S.motion !== 'jitter') return;
+    S._jtick++;
+    const interval = Math.max(2, 24 - S.mFreq);
+    if (S._jtick % interval === 0){
+      S._jtx = (Math.random() * 2 - 1) * S.mAmp;
+      S._jty = (Math.random() * 2 - 1) * S.mAmp;
+    }
+    S._jx += (S._jtx - S._jx) * 0.3;
+    S._jy += (S._jty - S._jy) * 0.3;
+  }
+
+  // ---------- render ----------
+  function drawLive(){
+    const m = (S.scanning && !S.done) ? motionOffsets() : {mx:0,my:0,mr:0,ms:1};
+    lctx.save();
+    lctx.filter = 'none';
+    lctx.fillStyle = '#fff';
+    lctx.fillRect(0,0,S.W,S.H);
+    if (S.img){
+      if (S.bw) lctx.filter = 'grayscale(1) contrast(1.06)';
+      lctx.translate(S.W/2 + S.x + m.mx, S.H/2 + S.y + m.my);
+      lctx.rotate((S.rot + m.mr) * Math.PI/180);
+      lctx.scale(S.scale * m.ms, S.scale * m.ms);
+      lctx.drawImage(S.img, -S.img.width/2, -S.img.height/2);
+    }
+    lctx.restore();
+  }
+
+  function extent(){ return (S.dir === 'tb' || S.dir === 'bt') ? S.H : S.W; }
+  function vertical(){ return S.dir === 'tb' || S.dir === 'bt'; }
+
+  function linePos(){
+    if (S.dir === 'tb' || S.dir === 'lr') return S.pos;
+    return extent() - S.pos;
+  }
+
+  function captureStrip(){
+    const t = S.thick;
+    const p = Math.round(linePos());
+    const jit = S.jitter ? Math.round((Math.random()*2 - 1) * S.jitter) : 0;
+
+    let sx, sy, sw, sh, dx, dy;
+    if (vertical()){
+      sw = S.W; sh = t;
+      sy = (S.dir === 'tb') ? p : p - t;
+      sy = Math.max(0, Math.min(S.H - t, sy));
+      sx = 0;
+      dx = 0; dy = sy;
+      sx += jit;
+    } else {
+      sw = t; sh = S.H;
+      sx = (S.dir === 'lr') ? p : p - t;
+      sx = Math.max(0, Math.min(S.W - t, sx));
+      sy = 0;
+      dx = sx; dy = 0;
+      sy += jit;
+    }
+
+    strip.width = sw; strip.height = sh;
+    sctx.fillStyle = '#fff'; sctx.fillRect(0,0,sw,sh);
+    sctx.drawImage(live, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    if (S.blur > 0){
+      const b = S.blur, passes = Math.min(b * 2 + 1, 25);
+      octx.save();
+      octx.globalAlpha = 1 / passes;
+      for (let i = 0; i < passes; i++){
+        const off = Math.round((i / (passes - 1) - 0.5) * 2 * b) || 0;
+        if (vertical()) octx.drawImage(strip, dx, dy + off);
+        else            octx.drawImage(strip, dx + off, dy);
+      }
+      octx.restore();
+    } else {
+      octx.drawImage(strip, dx, dy);
+    }
+  }
+
+  function composite(){
+    vctx.drawImage(live, 0, 0);
+    if (S.pos > 0 || S.done){
+      vctx.save();
+      vctx.beginPath();
+      const p = linePos();
+      if (S.dir === 'tb') vctx.rect(0, 0, S.W, p);
+      if (S.dir === 'bt') vctx.rect(0, p, S.W, S.H - p);
+      if (S.dir === 'lr') vctx.rect(0, 0, p, S.H);
+      if (S.dir === 'rl') vctx.rect(p, 0, S.W - p, S.H);
+      vctx.clip();
+      vctx.drawImage(out, 0, 0);
+      vctx.restore();
+    }
+    if (S.scanning && !S.done){
+      const p = linePos();
+      vctx.save();
+      vctx.strokeStyle = '#c8f542';
+      vctx.shadowColor = 'rgba(200,245,66,.9)';
+      vctx.shadowBlur = 14;
+      vctx.lineWidth = Math.max(3, S.W / 500);
+      vctx.beginPath();
+      if (vertical()){ vctx.moveTo(0, p); vctx.lineTo(S.W, p); }
+      else { vctx.moveTo(p, 0); vctx.lineTo(p, S.H); }
+      vctx.stroke();
+      vctx.restore();
+    }
+  }
+
+  function loop(){
+    if (S.scanning && !S.paused && !S.done) updateJitterMotion();
+    drawLive();
+    if (S.scanning && !S.paused && !S.done && S.img){
+      for (let i = 0; i < S.speed; i++){
+        if (S.pos >= extent()) break;
+        captureStrip();
+        S.pos += 1;
+        // движение зависит от pos — перерисовываем «живой» слой между полосами,
+        // только если скорость высокая и движение включено (иначе одна отрисовка на кадр)
+        if (S.motion !== 'none' && S.speed > 4 && i % 4 === 3) drawLive();
+      }
+      if (S.pos >= extent()) finishScan();
+      else {
+        const pct = Math.round(S.pos / extent() * 100);
+        setStatus('Скан ' + pct + '% — двигай и крути изображение прямо сейчас.');
+      }
+    }
+    composite();
+    requestAnimationFrame(loop);
+  }
+
+  function finishScan(){
+    S.done = true;
+    S.scanning = false;
+    setStatus('Скан завершён. Экспортируй результат или жми «Сброс» для нового прохода.');
+    document.getElementById('pngBtn').disabled = false;
+    document.getElementById('jpgBtn').disabled = false;
+    document.getElementById('pauseBtn').disabled = true;
+    document.getElementById('startBtn').disabled = false;
+  }
+
+  function resetScan(silent){
+    S.pos = 0; S.done = false; S.scanning = false; S.paused = false;
+    S._jx = S._jy = S._jtx = S._jty = 0;
+    octx.fillStyle = '#fff'; octx.fillRect(0,0,S.W,S.H);
+    document.getElementById('pngBtn').disabled = true;
+    document.getElementById('jpgBtn').disabled = true;
+    document.getElementById('pauseBtn').disabled = true;
+    document.getElementById('pauseBtn').textContent = 'Пауза';
+    if (!silent) setStatus('Холст очищен.');
+  }
+
+  // ---------- controls ----------
+  const $ = id => document.getElementById(id);
+
+  function setStatus(t){
+    const el = $('status');
+    el.style.display = 'block';
+    el.textContent = t;
+  }
+
+  function syncSliders(){
+    $('scale').value = Math.round(Math.min(400, Math.max(10, S.scale * 100)));
+    $('scaleVal').textContent = Math.round(S.scale * 100) + '%';
+    $('rotation').value = Math.round(((S.rot + 180) % 360 + 360) % 360 - 180);
+    $('rotVal').textContent = Math.round(S.rot) + '°';
+  }
+
+  function syncEffectSliders(){
+    $('speed').value = S.speed; $('speedVal').textContent = S.speed + ' px/кадр';
+    $('thickness').value = S.thick; $('thickVal').textContent = S.thick + ' px';
+    $('blur').value = S.blur; $('blurVal').textContent = S.blur + ' px';
+    $('jitter').value = S.jitter; $('jitterVal').textContent = S.jitter + ' px';
+    $('amp').value = S.mAmp;
+    $('freq').value = S.mFreq; $('freqVal').textContent = S.mFreq;
+    updateAmpLabel();
+  }
+
+  $('scale').oninput = e => { S.scale = e.target.value / 100; $('scaleVal').textContent = e.target.value + '%'; };
+  $('rotation').oninput = e => { S.rot = +e.target.value; $('rotVal').textContent = e.target.value + '°'; };
+  $('rotL').onclick = () => { S.rot -= 90; syncSliders(); };
+  $('rotR').onclick = () => { S.rot += 90; syncSliders(); };
+  $('centerBtn').onclick = () => { S.x = 0; S.y = 0; };
+
+  $('speed').oninput = e => { S.speed = +e.target.value; $('speedVal').textContent = e.target.value + ' px/кадр'; };
+  $('thickness').oninput = e => { S.thick = +e.target.value; $('thickVal').textContent = e.target.value + ' px'; };
+  $('blur').oninput = e => { S.blur = +e.target.value; $('blurVal').textContent = e.target.value + ' px'; };
+  $('jitter').oninput = e => { S.jitter = +e.target.value; $('jitterVal').textContent = e.target.value + ' px'; };
+
+  // ---------- b/w ----------
+  function setBW(bw){
+    S.bw = bw;
+    $('colorBtn').classList.toggle('on', !bw);
+    $('bwBtn').classList.toggle('on', bw);
+  }
+  $('colorBtn').onclick = () => setBW(false);
+  $('bwBtn').onclick = () => setBW(true);
+
+  // ---------- motion ----------
+  const AMP_UNITS = {none:'px', sine:'px', rotate:'°', jitter:'px', zoom:'%', chase:'%', pulse:'px', toward:'%'};
+  function updateAmpLabel(){
+    $('ampVal').textContent = S.mAmp + ' ' + (AMP_UNITS[S.motion] || 'px');
+  }
+  function setMotion(m){
+    S.motion = m;
+    document.querySelectorAll('.mbtn').forEach(b => b.classList.toggle('on', b.dataset.motion === m));
+    updateAmpLabel();
+  }
+  document.querySelectorAll('.mbtn').forEach(b => {
+    b.onclick = () => setMotion(b.dataset.motion);
+  });
+  $('amp').oninput = e => { S.mAmp = +e.target.value; updateAmpLabel(); };
+  $('freq').oninput = e => { S.mFreq = +e.target.value; $('freqVal').textContent = e.target.value; };
+
+  // ---------- presets ----------
+  const PRESETS = {
+    clean:  {speed:1,  thick:1,  blur:0,  jitter:0,  motion:'none',   mAmp:80,  mFreq:6},
+    liquid: {speed:1,  thick:2,  blur:8,  jitter:0,  motion:'sine',   mAmp:90,  mFreq:5},
+    break:  {speed:10, thick:14, blur:0,  jitter:30, motion:'jitter', mAmp:70,  mFreq:14},
+    vhs:    {speed:2,  thick:3,  blur:2,  jitter:6,  motion:'none',   mAmp:80,  mFreq:6},
+    longexp:{speed:1,  thick:2,  blur:20, jitter:0,  motion:'none',   mAmp:80,  mFreq:6},
+  };
+
+  function applyPreset(p){
+    S.speed = p.speed; S.thick = p.thick; S.blur = p.blur; S.jitter = p.jitter;
+    S.mAmp = p.mAmp ?? S.mAmp; S.mFreq = p.mFreq ?? S.mFreq;
+    setMotion(p.motion || 'none');
+    if (typeof p.bw === 'boolean') setBW(p.bw);
+    syncEffectSliders();
+  }
+
+  document.querySelectorAll('button.preset').forEach(b => {
+    b.onclick = () => {
+      applyPreset(PRESETS[b.dataset.preset]);
+      setStatus('Пресет «' + b.textContent + '» применён.');
+    };
+  });
+
+  // custom presets (localStorage с фолбэком в память —
+  // во встроенном предпросмотре хранилище может быть недоступно)
+  let memStore = [];
+  function loadCustom(){
+    try { return JSON.parse(localStorage.getItem('scanner-presets') || '[]'); }
+    catch(e){ return memStore; }
+  }
+  function saveCustom(list){
+    try { localStorage.setItem('scanner-presets', JSON.stringify(list)); }
+    catch(e){ memStore = list; }
+  }
+
+  function renderCustomPresets(){
+    const box = $('customPresets');
+    box.innerHTML = '';
+    loadCustom().forEach((p, i) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'row custom-preset';
+      const btn = document.createElement('button');
+      btn.className = 'preset';
+      btn.textContent = '★ ' + p.name;
+      btn.onclick = () => { applyPreset(p); setStatus('Пресет «' + p.name + '» применён.'); };
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '×';
+      del.title = 'Удалить пресет';
+      del.onclick = ev => {
+        ev.stopPropagation();
+        const list = loadCustom();
+        list.splice(i, 1);
+        saveCustom(list);
+        renderCustomPresets();
+      };
+      wrap.appendChild(btn);
+      wrap.appendChild(del);
+      box.appendChild(wrap);
+    });
+  }
+
+  $('savePresetBtn').onclick = () => {
+    const name = prompt('Название пресета:');
+    if (!name) return;
+    const list = loadCustom();
+    list.push({
+      name: name.slice(0, 24),
+      speed: S.speed, thick: S.thick, blur: S.blur, jitter: S.jitter,
+      motion: S.motion, mAmp: S.mAmp, mFreq: S.mFreq, bw: S.bw,
+    });
+    saveCustom(list);
+    renderCustomPresets();
+    setStatus('Пресет «' + name + '» сохранён.');
+  };
+
+  // ---------- direction / orientation ----------
+  function pickDir(d){
+    S.dir = d;
+    const map = {tb:'dirTB', bt:'dirBT', lr:'dirLR', rl:'dirRL'};
+    ['dirTB','dirBT','dirLR','dirRL'].forEach(id => $(id).classList.remove('on'));
+    $(map[d]).classList.add('on');
+    resetScan(true);
+  }
+  $('dirTB').onclick = () => pickDir('tb');
+  $('dirBT').onclick = () => pickDir('bt');
+  $('dirLR').onclick = () => pickDir('lr');
+  $('dirRL').onclick = () => pickDir('rl');
+
+  function pickOrientation(portrait){
+    S.portrait = portrait;
+    $('portraitBtn').classList.toggle('on', portrait);
+    $('landscapeBtn').classList.toggle('on', !portrait);
+    const a = 1790, b = 2560;
+    S.W = portrait ? a : b;
+    S.H = portrait ? b : a;
+    setSize();
+    if (S.img) autoFit();
+    resetScan(true);
+  }
+  $('portraitBtn').onclick = () => pickOrientation(true);
+  $('landscapeBtn').onclick = () => pickOrientation(false);
+
+  // ---------- scan buttons ----------
+  $('startBtn').onclick = () => {
+    if (!S.img) return;
+    resetScan(true);
+    S.scanning = true;
+    $('pauseBtn').disabled = false;
+    $('startBtn').disabled = true;
+    setStatus('Скан 0% — двигай и крути изображение прямо сейчас.');
+  };
+  $('pauseBtn').onclick = () => {
+    S.paused = !S.paused;
+    $('pauseBtn').textContent = S.paused ? 'Продолжить' : 'Пауза';
+  };
+  $('clearBtn').onclick = () => {
+    resetScan(false);
+    $('startBtn').disabled = !S.img;
+  };
+
+  function exportAs(type){
+    const mime = type === 'png' ? 'image/png' : 'image/jpeg';
+    out.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'scan-' + Date.now() + '.' + (type === 'png' ? 'png' : 'jpg');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, mime, 0.92);
+  }
+  $('pngBtn').onclick = () => exportAs('png');
+  $('jpgBtn').onclick = () => exportAs('jpg');
+
+  // ---------- pointer interaction ----------
+  const pointers = new Map();
+  let lastMid = null, lastDist = 0, lastAng = 0;
+
+  function toCanvasScale(){ return S.W / view.clientWidth; }
+
+  view.addEventListener('pointerdown', e => {
+    view.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    view.classList.add('grabbing');
+    if (pointers.size === 2){
+      const [a, b] = [...pointers.values()];
+      lastDist = Math.hypot(b.x - a.x, b.y - a.y);
+      lastAng  = Math.atan2(b.y - a.y, b.x - a.x);
+      lastMid  = {x: (a.x + b.x)/2, y: (a.y + b.y)/2};
+    }
+  });
+
+  view.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    const k = toCanvasScale();
+
+    if (pointers.size === 1){
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (e.shiftKey){
+        S.rot += dx * 0.3;
+      } else {
+        S.x += dx * k;
+        S.y += dy * k;
+      }
+      syncSliders();
+    }
+
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+
+    if (pointers.size === 2){
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const ang  = Math.atan2(b.y - a.y, b.x - a.x);
+      const mid  = {x: (a.x + b.x)/2, y: (a.y + b.y)/2};
+      if (lastDist > 0){
+        S.scale *= dist / lastDist;
+        S.scale = Math.max(0.02, Math.min(12, S.scale));
+        S.rot += (ang - lastAng) * 180 / Math.PI;
+        S.x += (mid.x - lastMid.x) * k;
+        S.y += (mid.y - lastMid.y) * k;
+        syncSliders();
+      }
+      lastDist = dist; lastAng = ang; lastMid = mid;
+    }
+  });
+
+  function dropPointer(e){
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2){ lastDist = 0; }
+    if (pointers.size === 0) view.classList.remove('grabbing');
+  }
+  view.addEventListener('pointerup', dropPointer);
+  view.addEventListener('pointercancel', dropPointer);
+
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    const f = e.deltaY < 0 ? 1.04 : 0.96;
+    S.scale = Math.max(0.02, Math.min(12, S.scale * f));
+    syncSliders();
+  }, {passive: false});
+
+  // ---------- keyboard ----------
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    const step = e.shiftKey ? 10 : 1;
+    switch (e.key){
+      case 'ArrowLeft':  S.x -= step; e.preventDefault(); break;
+      case 'ArrowRight': S.x += step; e.preventDefault(); break;
+      case 'ArrowUp':    S.y -= step; e.preventDefault(); break;
+      case 'ArrowDown':  S.y += step; e.preventDefault(); break;
+      case ' ':
+        e.preventDefault();
+        if (S.scanning){ $('pauseBtn').click(); }
+        else if (S.img && !$('startBtn').disabled){ $('startBtn').click(); }
+        break;
+      case 'r': case 'R': case 'к': case 'К':
+        if (S.img){ $('clearBtn').click(); $('startBtn').click(); }
+        break;
+    }
+  });
+
+  // ---------- init ----------
+  setSize();
+  syncSliders();
+  syncEffectSliders();
+  renderCustomPresets();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
